@@ -1,17 +1,29 @@
-import streamlit as st
-from groq import Groq
-import fitz
 import os
+import fitz
+import groq
+import streamlit as st
 from dotenv import load_dotenv
+from groq import Groq
 
 load_dotenv()
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+api_key = os.getenv("GROQ_API_KEY") or st.secrets.get("GROQ_API_KEY", "")
+client = Groq(api_key=api_key)
+
+MODELS = [
+    os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+]
+
+
 def extract_text_from_pdf(uploaded_file):
     doc = fitz.open(stream=uploaded_file.read(), filetype="pdf")
     text = ""
     for page in doc:
         text += page.get_text()
     return text
+
 
 def score_resume(resume_text, job_description):
     prompt = f"""
@@ -34,12 +46,20 @@ Job Description:
 
 Be specific, honest, and helpful for a fresher candidate.
 """
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[{"role": "user", "content": prompt}],
-        max_tokens=1500
-    )
-    return response.choices[0].message.content
+    last_err = None
+    for model_name in MODELS:
+        try:
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=1500,
+            )
+            return response.choices[0].message.content or ""
+        except groq.NotFoundError as exc:
+            last_err = exc
+            continue
+    raise last_err
+
 
 # --- UI ---
 st.set_page_config(page_title="Resume Score Checker", page_icon="📄", layout="centered")
@@ -51,7 +71,11 @@ col1, col2 = st.columns(2)
 with col1:
     uploaded_file = st.file_uploader("📎 Upload Your Resume (PDF)", type=["pdf"])
 with col2:
-    job_description = st.text_area("📋 Paste Job Description Here", height=200, placeholder="Copy and paste the full job description...")
+    job_description = st.text_area(
+        "📋 Paste Job Description Here",
+        height=200,
+        placeholder="Copy and paste the full job description...",
+    )
 
 st.divider()
 
@@ -73,5 +97,5 @@ if st.button("🚀 Analyze My Resume", use_container_width=True):
             label="📥 Download Report",
             data=result,
             file_name="resume_score_report.txt",
-            mime="text/plain"
+            mime="text/plain",
         )
