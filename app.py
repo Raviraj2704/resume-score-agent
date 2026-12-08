@@ -97,5 +97,5 @@ if st.button("🚀 Analyze My Resume", use_container_width=True):
             label="📥 Download Report",
             data=result,
             file_name="resume_score_report.txt",
-            mime="text/plain",
+            mime="text/plain",      
         )
